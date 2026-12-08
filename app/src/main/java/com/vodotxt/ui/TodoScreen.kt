@@ -313,7 +313,6 @@ fun TodoScreen(
                         FilterDrawerContent(
                             savedFilters = savedFilters,
                             activeFilterId = selectedSavedFilterId,
-                            activePriorities = activePriorities,
                             onSelectFilter = {
                                 viewModel.setActiveFilter(it)
                                 scope.launch { drawerState.close() }
@@ -568,7 +567,6 @@ fun TodoScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .pointerInput(sortMode) {
-                                        val touchSlop = viewConfiguration.touchSlop
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { offset ->
                                                 val item = lazyListState.layoutInfo.visibleItemsInfo.find { visibleItem ->
@@ -805,7 +803,6 @@ fun TodoScreen(
             initialFilter = currentFilter,
             allProjects = allProjects,
             allContexts = allContexts,
-            activePriorities = activePriorities,
             onDismiss = { showFilterDialog = false },
             onApply = { filter ->
                 viewModel.setActiveFilter(filter)
@@ -1021,7 +1018,6 @@ fun TodoScreen(
 fun FilterDrawerContent(
     savedFilters: List<TodoFilter>,
     activeFilterId: String?,
-    activePriorities: List<Char> = emptyList(),
     onSelectFilter: (TodoFilter?) -> Unit,
     onAddFilter: () -> Unit,
     onDeleteFilter: (TodoFilter) -> Unit,
@@ -1368,7 +1364,6 @@ fun CreateFilterDialog(
     initialFilter: TodoFilter,
     allProjects: List<String>,
     allContexts: List<String>,
-    activePriorities: List<Char> = emptyList(),
     onDismiss: () -> Unit,
     onApply: (TodoFilter) -> Unit,
     onSave: (TodoFilter) -> Unit
