@@ -275,13 +275,18 @@ fun TodoScreen(
                 pointerY < itemCenter
             }
         }
-        
+
         if (targetItem != null) {
             val targetTaskIndex = targetItem.index - 1
             val nextIndex = if (targetTaskIndex > currentIndex) currentIndex + 1 else currentIndex - 1
             if (nextIndex in todos.indices) {
                 val nextItemKey = todos[nextIndex].id
                 lastSwapTime = currentTime
+                // Hold the viewport still instead of following the moved item's key
+                lazyListState.requestScrollToItem(
+                    lazyListState.firstVisibleItemIndex,
+                    lazyListState.firstVisibleItemScrollOffset
+                )
                 viewModel.moveTodo(id, nextItemKey)
             }
         }
