@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontStyle
@@ -198,6 +199,7 @@ fun TodoScreen(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val viewConfiguration = LocalViewConfiguration.current
 
     // Drag and Drop state
     val lazyListState = rememberLazyListState()
@@ -464,36 +466,31 @@ fun TodoScreen(
                                         }
                                     } else {
                                         IconButton(onClick = { viewModel.cycleCompletionFilter() }) {
-                                            val (icon, color) = when (currentFilter.completionFilter ?: CompletionFilter.ALL) {
-                                                CompletionFilter.ALL -> Icons.Default.Visibility to Color(0xFF4CAF50)
-                                                CompletionFilter.INCOMPLETE -> Icons.Default.VisibilityOff to LocalContentColor.current
-                                                CompletionFilter.COMPLETED -> Icons.Default.CheckCircle to Color(0xFF4CAF50)
+                                            val icon = when (currentFilter.completionFilter ?: CompletionFilter.ALL) {
+                                                CompletionFilter.ALL -> Icons.Default.Visibility
+                                                CompletionFilter.INCOMPLETE -> Icons.Default.CheckBoxOutlineBlank
+                                                CompletionFilter.COMPLETED -> Icons.Default.CheckBox
                                             }
                                             Icon(
                                                 imageVector = icon,
                                                 contentDescription = "Cycle Completion Filter",
-                                                tint = color
+                                                tint = LocalContentColor.current
                                             )
                                         }
 
                                         IconButton(onClick = { viewModel.cycleDateFilter() }) {
-                                            val color = if (currentFilter.dateFilter == DateFilterType.ALL) 
-                                                LocalContentColor.current 
-                                            else 
-                                                Color(0xFF4CAF50)
-
                                             Box(contentAlignment = Alignment.Center) {
                                                 when (currentFilter.dateFilter) {
                                                     DateFilterType.TODAY -> {
-                                                        Icon(Icons.Default.Today, contentDescription = "Today", tint = color)
+                                                        Icon(Icons.Default.Today, contentDescription = "Today", tint = LocalContentColor.current)
                                                     }
                                                     DateFilterType.TOMORROW -> {
                                                         // Calendar icon with a small arrow overlay
-                                                        Icon(Icons.Default.Event, contentDescription = "Tomorrow", tint = color)
+                                                        Icon(Icons.Default.Event, contentDescription = "Tomorrow", tint = LocalContentColor.current)
                                                         Icon(
                                                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                                             contentDescription = null,
-                                                            tint = color,
+                                                            tint = LocalContentColor.current,
                                                             modifier = Modifier
                                                                 .size(12.dp)
                                                                 .offset(x = 6.dp, y = 6.dp)
@@ -501,7 +498,7 @@ fun TodoScreen(
                                                         )
                                                     }
                                                     else -> {
-                                                        Icon(Icons.Default.CalendarMonth, contentDescription = "All", tint = color)
+                                                        Icon(Icons.Default.CalendarMonth, contentDescription = "All", tint = LocalContentColor.current)
                                                     }
                                                 }
                                             }
@@ -566,7 +563,7 @@ fun TodoScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .pointerInput(sortMode) {
-                                        if (sortMode != SortMode.FILE) return@pointerInput
+                                        val touchSlop = viewConfiguration.touchSlop
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { offset ->
                                                 val item = lazyListState.layoutInfo.visibleItemsInfo.find { visibleItem ->
@@ -582,8 +579,10 @@ fun TodoScreen(
                                             },
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
-                                                lastPointerY = (lastPointerY ?: 0f) + dragAmount.y
-                                                if (abs(dragAmount.y) > 2f) {
+                                                if (sortMode == SortMode.FILE) {
+                                                    lastPointerY = (lastPointerY ?: 0f) + dragAmount.y
+                                                }
+                                                if (abs(dragAmount.y) > touchSlop) {
                                                     hasMovedDuringDrag = true
                                                 }
                                             },
@@ -595,7 +594,7 @@ fun TodoScreen(
                                                             selectionMode = true
                                                             selectedIds = setOf(id)
                                                         }
-                                                    } else {
+                                                    } else if (sortMode == SortMode.FILE) {
                                                         viewModel.saveCurrentTodos()
                                                     }
                                                 }
@@ -604,7 +603,7 @@ fun TodoScreen(
                                             },
                                             onDragCancel = {
                                                 val id = draggedItemId.value
-                                                if (id != null && hasMovedDuringDrag) {
+                                                if (id != null && hasMovedDuringDrag && sortMode == SortMode.FILE) {
                                                     viewModel.saveCurrentTodos()
                                                 }
                                                 draggedItemId.value = null
