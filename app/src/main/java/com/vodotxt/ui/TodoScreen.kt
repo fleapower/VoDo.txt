@@ -582,9 +582,7 @@ fun TodoScreen(
                                                 if (sortMode == SortMode.FILE) {
                                                     lastPointerY = (lastPointerY ?: 0f) + dragAmount.y
                                                 }
-                                                if (abs(dragAmount.y) > touchSlop) {
-                                                    hasMovedDuringDrag = true
-                                                }
+                                                hasMovedDuringDrag = true
                                             },
                                             onDragEnd = {
                                                 val id = draggedItemId.value
