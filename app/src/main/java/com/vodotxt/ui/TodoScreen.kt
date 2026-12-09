@@ -567,7 +567,6 @@ fun TodoScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .pointerInput(sortMode) {
-                                        val touchSlop = viewConfiguration.touchSlop
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { offset ->
                                                 val item = lazyListState.layoutInfo.visibleItemsInfo.find { visibleItem ->
@@ -586,7 +585,7 @@ fun TodoScreen(
                                                 if (sortMode == SortMode.FILE) {
                                                     lastPointerY = (lastPointerY ?: 0f) + dragAmount.y
                                                 }
-                                                if (abs(dragAmount.y) > touchSlop) {
+                                                if (abs(dragAmount.y) > 8f) {
                                                     hasMovedDuringDrag = true
                                                 }
                                             },
