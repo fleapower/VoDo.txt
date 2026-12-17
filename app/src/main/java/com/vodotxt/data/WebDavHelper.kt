@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -75,14 +76,14 @@ class WebDavHelper(
 
                 if (responseCode == 423) {
                     Log.w("WebDavHelper", "File $fileName is locked by Nextcloud (423). Waiting before retry...")
-                    delay(500)
+                    delay(500.milliseconds)
                 } else {
                     break
                 }
             } catch (e: Exception) {
                 Log.e("WebDavHelper", "SaveFile exception on attempt $attempts", e)
                 if (attempts >= 3) break
-                delay(500)
+                delay(500.milliseconds)
             } finally {
                 connection.disconnect()
             }
@@ -126,7 +127,7 @@ class WebDavHelper(
         try {
             val code = connection.responseCode
             Log.d("WebDavHelper", "Test connection response code: $code")
-            code in 200..299 || code == 207 || code == 405
+            code in 200..299 || code == 405
         } catch (e: Exception) {
             Log.e("WebDavHelper", "Test connection exception", e)
             false
