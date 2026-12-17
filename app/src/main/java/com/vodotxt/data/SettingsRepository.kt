@@ -3,6 +3,8 @@ package com.vodotxt.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -10,7 +12,20 @@ enum class AppTheme { LIGHT, DARK, SYSTEM }
 enum class SwipeAction { COMPLETE, POSTPONE, NONE }
 
 class SettingsRepository private constructor(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = try {
+        val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "settings_encrypted",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (_: Exception) {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    }
 
     private val _fontSize = MutableStateFlow(prefs.getInt("font_size", 16))
     val fontSize: StateFlow<Int> = _fontSize
@@ -161,11 +176,19 @@ class SettingsRepository private constructor(context: Context) {
     }
 
     fun setNextcloudSettings(url: String?, user: String?, pass: String?) {
-        _nextcloudServerUrl.value = url
+        var secureUrl = url?.trim() ?: ""
+        if (secureUrl.isNotBlank() && !secureUrl.startsWith("https://", ignoreCase = true)) {
+            secureUrl = if (secureUrl.startsWith("http://", ignoreCase = true)) {
+                secureUrl.replaceFirst("http://", "https://", ignoreCase = true)
+            } else {
+                "https://$secureUrl"
+            }
+        }
+        _nextcloudServerUrl.value = secureUrl
         _nextcloudUsername.value = user
         _nextcloudAppPassword.value = pass
         prefs.edit {
-            putString("nextcloud_server_url", url)
+            putString("nextcloud_server_url", secureUrl)
             putString("nextcloud_username", user)
             putString("nextcloud_app_password", pass)
         }

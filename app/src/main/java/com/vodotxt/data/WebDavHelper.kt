@@ -151,6 +151,14 @@ class WebDavHelper(
     }
 
     private fun normalizeUrl(url: String): String {
-        return if (url.endsWith("/")) url else "$url/"
+        var trimmed = url.trimEnd('/')
+        if (trimmed.isNotBlank() && !trimmed.startsWith("https://", ignoreCase = true)) {
+            trimmed = if (trimmed.startsWith("http://", ignoreCase = true)) {
+                trimmed.replaceFirst("http://", "https://", ignoreCase = true)
+            } else {
+                "https://$trimmed"
+            }
+        }
+        return "$trimmed/"
     }
 }
