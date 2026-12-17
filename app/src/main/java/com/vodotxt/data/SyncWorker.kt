@@ -173,19 +173,21 @@ class SyncWorker(
         if (forceMode == "LOCAL_WINS") return SyncAction.UPLOAD
         if (forceMode == "REMOTE_WINS") return SyncAction.DOWNLOAD
 
+        // If remote file does not exist (404 / empty), always upload local data to initialize it
+        if (!remoteHasContent) {
+            return if (localHasContent) SyncAction.UPLOAD else SyncAction.NO_OP
+        }
+
         // Initial setup or switched sync provider (anchors empty)
         if (anchorLocalHash.isEmpty() || anchorCloudHash.isEmpty()) {
-            return when {
-                localHasContent && remoteHasContent -> {
-                    if (currentLocalHash == currentCloudHash && currentLocalHash.isNotEmpty()) {
-                        SyncAction.NO_OP
-                    } else {
-                        SyncAction.CONFLICT
-                    }
+            return if (localHasContent) {
+                if (currentLocalHash == currentCloudHash && currentLocalHash.isNotEmpty()) {
+                    SyncAction.NO_OP
+                } else {
+                    SyncAction.CONFLICT
                 }
-                localHasContent -> SyncAction.UPLOAD
-                remoteHasContent -> SyncAction.DOWNLOAD
-                else -> SyncAction.NO_OP
+            } else {
+                SyncAction.DOWNLOAD
             }
         }
 
