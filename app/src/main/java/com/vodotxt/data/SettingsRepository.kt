@@ -30,6 +30,24 @@ class SettingsRepository private constructor(context: Context) {
     private val _driveSyncEnabled = MutableStateFlow(prefs.getBoolean("drive_sync_enabled", false))
     val driveSyncEnabled: StateFlow<Boolean> = _driveSyncEnabled
 
+    private val _cloudSyncProvider = MutableStateFlow(
+        try {
+            CloudSyncProvider.valueOf(prefs.getString("cloud_sync_provider", if (prefs.getBoolean("drive_sync_enabled", false)) "GOOGLE_DRIVE" else "NONE") ?: "NONE")
+        } catch (_: Exception) {
+            CloudSyncProvider.NONE
+        }
+    )
+    val cloudSyncProvider: StateFlow<CloudSyncProvider> = _cloudSyncProvider
+
+    private val _nextcloudServerUrl = MutableStateFlow(prefs.getString("nextcloud_server_url", ""))
+    val nextcloudServerUrl: StateFlow<String?> = _nextcloudServerUrl
+
+    private val _nextcloudUsername = MutableStateFlow(prefs.getString("nextcloud_username", ""))
+    val nextcloudUsername: StateFlow<String?> = _nextcloudUsername
+
+    private val _nextcloudAppPassword = MutableStateFlow(prefs.getString("nextcloud_app_password", ""))
+    val nextcloudAppPassword: StateFlow<String?> = _nextcloudAppPassword
+
     private val _googleAccountEmail = MutableStateFlow(prefs.getString("google_account_email", null))
     val googleAccountEmail: StateFlow<String?> = _googleAccountEmail
 
@@ -122,6 +140,35 @@ class SettingsRepository private constructor(context: Context) {
     fun setDriveSyncEnabled(enabled: Boolean) {
         _driveSyncEnabled.value = enabled
         prefs.edit { putBoolean("drive_sync_enabled", enabled) }
+        if (enabled && _cloudSyncProvider.value == CloudSyncProvider.NONE) {
+            setCloudSyncProvider(CloudSyncProvider.GOOGLE_DRIVE)
+        } else if (!enabled && _cloudSyncProvider.value == CloudSyncProvider.GOOGLE_DRIVE) {
+            setCloudSyncProvider(CloudSyncProvider.NONE)
+        }
+    }
+
+    fun setCloudSyncProvider(provider: CloudSyncProvider) {
+        val oldProvider = _cloudSyncProvider.value
+        _cloudSyncProvider.value = provider
+        prefs.edit { 
+            putString("cloud_sync_provider", provider.name)
+            putBoolean("drive_sync_enabled", provider == CloudSyncProvider.GOOGLE_DRIVE)
+        }
+        if (oldProvider != provider) {
+            setTodoAnchors("", "")
+            setArchiveAnchors("", "")
+        }
+    }
+
+    fun setNextcloudSettings(url: String?, user: String?, pass: String?) {
+        _nextcloudServerUrl.value = url
+        _nextcloudUsername.value = user
+        _nextcloudAppPassword.value = pass
+        prefs.edit {
+            putString("nextcloud_server_url", url)
+            putString("nextcloud_username", user)
+            putString("nextcloud_app_password", pass)
+        }
     }
 
     fun setGoogleAccountEmail(email: String?) {

@@ -3,6 +3,7 @@ package com.vodotxt.ui
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import com.vodotxt.data.AppTheme
 import com.vodotxt.data.SwipeAction
+import com.vodotxt.data.CloudSyncProvider
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -53,6 +55,7 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
     
     val packageInfo = remember {
         try {
@@ -140,33 +143,143 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // Google Drive Sync Section
+            // Cloud Sync Section
             Column {
-                Text("Google Drive Sync", style = MaterialTheme.typography.titleMedium)
+                Text("Cloud Sync", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
-                
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { 
-                        if (!driveSyncEnabled) onSignIn() else viewModel.setDriveSyncEnabled(false)
-                    }
+
+                val cloudProvider by viewModel.cloudSyncProvider.collectAsState()
+                var providerExpanded by remember { mutableStateOf(false) }
+
+                ExposedDropdownMenuBox(
+                    expanded = providerExpanded,
+                    onExpandedChange = { providerExpanded = !providerExpanded }
                 ) {
-                    Checkbox(
-                        checked = driveSyncEnabled,
-                        onCheckedChange = { if (it) onSignIn() else viewModel.setDriveSyncEnabled(false) }
+                    OutlinedTextField(
+                        value = when (cloudProvider) {
+                            CloudSyncProvider.NONE -> "None"
+                            CloudSyncProvider.GOOGLE_DRIVE -> "Google Drive"
+                            CloudSyncProvider.NEXTCLOUD -> "Nextcloud (WebDAV)"
+                        },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Sync Provider") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor()
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Enable Google Drive Sync")
+                    ExposedDropdownMenu(
+                        expanded = providerExpanded,
+                        onDismissRequest = { providerExpanded = false }
+                    ) {
+                        CloudSyncProvider.entries.forEach { provider ->
+                            DropdownMenuItem(
+                                text = { 
+                                    Text(when (provider) {
+                                        CloudSyncProvider.NONE -> "None"
+                                        CloudSyncProvider.GOOGLE_DRIVE -> "Google Drive"
+                                        CloudSyncProvider.NEXTCLOUD -> "Nextcloud (WebDAV)"
+                                    }) 
+                                },
+                                onClick = {
+                                    viewModel.setCloudSyncProvider(provider)
+                                    providerExpanded = false
+                                }
+                            )
+                        }
+                    }
                 }
 
-                if (driveSyncEnabled) {
+                if (cloudProvider == CloudSyncProvider.GOOGLE_DRIVE) {
+                    Spacer(Modifier.height(12.dp))
+                    val driveSyncEnabled by viewModel.driveSyncEnabled.collectAsState()
+                    val googleAccountEmail by viewModel.googleAccountEmail.collectAsState()
                     val folderName by viewModel.driveFolderName.collectAsState()
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Sync Folder: ${folderName ?: "vodo.txt"} (Google Drive)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { 
+                            if (!driveSyncEnabled) onSignIn() else viewModel.setDriveSyncEnabled(false)
+                        }
+                    ) {
+                        Checkbox(
+                            checked = driveSyncEnabled,
+                            onCheckedChange = { if (it) onSignIn() else viewModel.setDriveSyncEnabled(false) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (googleAccountEmail != null) "Signed in as $googleAccountEmail" else "Sign in with Google")
+                    }
+
+                    if (driveSyncEnabled) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Sync Folder: ${folderName ?: "vodo.txt"} (Google Drive)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (cloudProvider == CloudSyncProvider.NEXTCLOUD) {
+                    Spacer(Modifier.height(12.dp))
+                    var ncUrl by remember { mutableStateOf(viewModel.nextcloudServerUrl.value ?: "") }
+                    var ncUser by remember { mutableStateOf(viewModel.nextcloudUsername.value ?: "") }
+                    var ncPass by remember { mutableStateOf(viewModel.nextcloudAppPassword.value ?: "") }
+                    val context = LocalContext.current
+
+                    OutlinedTextField(
+                        value = ncUrl,
+                        onValueChange = { ncUrl = it },
+                        label = { Text("Server URL (WebDAV)") },
+                        placeholder = { Text("https://cloud.example.com/remote.php/dav/files/user/") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = ncUser,
+                        onValueChange = { ncUser = it },
+                        label = { Text("Username") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = ncPass,
+                        onValueChange = { ncPass = it },
+                        label = { Text("App Password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val success = viewModel.testNextcloudConnection(ncUrl.trim(), ncUser.trim(), ncPass.trim())
+                                    if (success) {
+                                        Toast.makeText(context, "Connection successful!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Connection failed. Please check server URL and credentials.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Test Connection")
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.setCloudSyncProvider(CloudSyncProvider.NEXTCLOUD)
+                                viewModel.setNextcloudSettings(ncUrl.trim(), ncUser.trim(), ncPass.trim())
+                                Toast.makeText(context, "Nextcloud settings saved & syncing...", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Save & Sync")
+                        }
+                    }
                 }
             }
 

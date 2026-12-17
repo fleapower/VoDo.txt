@@ -22,12 +22,44 @@ class SyncWorker(
         val settingsRepo = SettingsRepository.getInstance(applicationContext)
         val todoRepo = TodoRepository.getInstance(applicationContext)
         
+        val provider = settingsRepo.cloudSyncProvider.value
+        if (provider == CloudSyncProvider.NONE) return Result.success()
+
         val todoFileUri = settingsRepo.todoFileUri.value
         val archiveFileUri = settingsRepo.archiveFileUri.value
-        
         val initialSyncMode = inputData.getString("initial_sync_mode")
 
-        // 1. Authenticate
+        if (provider == CloudSyncProvider.NEXTCLOUD) {
+            val serverUrl = settingsRepo.nextcloudServerUrl.value
+            val username = settingsRepo.nextcloudUsername.value
+            val password = settingsRepo.nextcloudAppPassword.value
+            if (serverUrl.isNullOrBlank() || username.isNullOrBlank() || password.isNullOrBlank()) {
+                return Result.success()
+            }
+
+            val webDav = WebDavHelper(serverUrl, username, password)
+
+            try {
+                val todoFileName = getFileNameFromUri(todoFileUri, "todo.txt")
+                val todoUpdated = syncWebDavFile(todoFileName, todoFileUri, todoRepo, settingsRepo, webDav, initialSyncMode, isArchive = false)
+
+                var archiveUpdated = false
+                if (archiveFileUri != null) {
+                    val archiveFileName = getFileNameFromUri(archiveFileUri, "done.txt")
+                    archiveUpdated = syncWebDavFile(archiveFileName, archiveFileUri, todoRepo, settingsRepo, webDav, initialSyncMode, isArchive = true)
+                }
+
+                val outputData = androidx.work.Data.Builder()
+                    .putBoolean("file_updated", todoUpdated || archiveUpdated)
+                    .build()
+                return Result.success(outputData)
+            } catch (e: Exception) {
+                Log.e("SyncWorker", "Nextcloud sync exception", e)
+                return Result.retry()
+            }
+        }
+
+        // 1. Authenticate Google Drive
         val accountName = settingsRepo.googleAccountEmail.value
         if (accountName.isNullOrBlank()) return Result.success()
 
@@ -53,6 +85,21 @@ class SyncWorker(
             } else {
                 return Result.success()
             }
+        } else {
+            try {
+                driveHelper.getFileMetadata(folderId)
+            } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
+                if (e.statusCode == 404) {
+                    Log.w("SyncWorker", "Cached drive folder ID not found on server, recreating...")
+                    folderId = driveHelper.searchFile("vodo.txt", "root") 
+                        ?: driveHelper.createFolder("vodo.txt", "root")
+                    if (!folderId.isNullOrBlank()) {
+                        settingsRepo.setDriveFolder(folderId, "vodo.txt")
+                    } else {
+                        return Result.retry()
+                    }
+                }
+            } catch (_: Exception) {}
         }
 
         try {
@@ -90,7 +137,8 @@ class SyncWorker(
                 .build()
 
             return Result.success(outputData)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("SyncWorker", "Google Drive sync exception", e)
             return Result.retry()
         }
     }
@@ -111,6 +159,76 @@ class SyncWorker(
         }
     }
 
+    private enum class SyncAction { UPLOAD, DOWNLOAD, CONFLICT, NO_OP }
+
+    private fun determineSyncAction(
+        localHasContent: Boolean,
+        remoteHasContent: Boolean,
+        currentLocalHash: String,
+        currentCloudHash: String,
+        anchorLocalHash: String,
+        anchorCloudHash: String,
+        forceMode: String?
+    ): SyncAction {
+        if (forceMode == "LOCAL_WINS") return SyncAction.UPLOAD
+        if (forceMode == "REMOTE_WINS") return SyncAction.DOWNLOAD
+
+        // Initial setup or switched sync provider (anchors empty)
+        if (anchorLocalHash.isEmpty() || anchorCloudHash.isEmpty()) {
+            return when {
+                localHasContent && remoteHasContent -> {
+                    if (currentLocalHash == currentCloudHash && currentLocalHash.isNotEmpty()) {
+                        SyncAction.NO_OP
+                    } else {
+                        SyncAction.CONFLICT
+                    }
+                }
+                localHasContent -> SyncAction.UPLOAD
+                remoteHasContent -> SyncAction.DOWNLOAD
+                else -> SyncAction.NO_OP
+            }
+        }
+
+        // Hashes match: up to date
+        if (currentLocalHash == currentCloudHash && currentLocalHash.isNotEmpty()) {
+            return SyncAction.NO_OP
+        }
+
+        val localChanged = currentLocalHash != anchorLocalHash
+        val cloudChanged = currentCloudHash != anchorCloudHash
+
+        return when {
+            localChanged && cloudChanged -> SyncAction.CONFLICT
+            localChanged -> SyncAction.UPLOAD
+            cloudChanged -> SyncAction.DOWNLOAD
+            else -> SyncAction.UPLOAD
+        }
+    }
+
+    private suspend fun handleConflict(
+        fileName: String,
+        localUri: String?,
+        todoRepo: TodoRepository,
+        settingsRepo: SettingsRepository
+    ) {
+        Log.w("SyncWorker", "CONFLICT in $fileName. Creating local backup.")
+        val todos = todoRepo.loadTodos(localUri)
+        val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val displayTimestamp = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm:ss", Locale.getDefault()).format(Date())
+
+        settingsRepo.setSyncConflict(fileName, displayTimestamp)
+
+        val conflictFolder = settingsRepo.conflictFolderUri.value
+        if (conflictFolder != null) {
+            val baseName = fileName.substringBeforeLast('.')
+            val extension = fileName.substringAfterLast('.', "txt")
+            val conflictName = "${baseName}_$timestamp.$extension"
+            todoRepo.saveConflict(todos, conflictFolder, conflictName)
+        } else {
+            todoRepo.saveTodos(todos, "${localUri ?: (applicationContext.filesDir.absolutePath + "/" + fileName)}.conflict", ChangeOrigin.USER)
+        }
+    }
+
     private suspend fun syncFile(
         fileName: String,
         localUri: String?,
@@ -122,85 +240,54 @@ class SyncWorker(
         isArchive: Boolean
     ): Boolean {
         val existingDriveId = driveHelper.searchFile(fileName, folderId)
-        val isNewDriveFile = existingDriveId == null
         val driveFileId = existingDriveId ?: driveHelper.createFile(fileName, folderId)
         
         if (driveFileId != null) {
-            // 1. Get ANCHOR HASHES (from last successful sync)
             val anchorLocalHash = if (isArchive) settingsRepo.anchorArchiveLocalHash else settingsRepo.anchorTodoLocalHash
             val anchorCloudHash = if (isArchive) settingsRepo.anchorArchiveCloudHash else settingsRepo.anchorTodoCloudHash
 
-            // Initial Upload for new drive file or empty initial sync anchors
-            if (isNewDriveFile || (anchorLocalHash.isEmpty() && anchorCloudHash.isEmpty()) || forceMode == "LOCAL_WINS") {
-                Log.d("SyncWorker", "Initial upload for $fileName to Google Drive.")
-                return uploadLocalFile(localUri, driveFileId, isArchive, todoRepo, settingsRepo, driveHelper)
-            }
-
-            // 2. Get CURRENT CLOUD HASH
+            val remoteContent = driveHelper.readFile(driveFileId)
             val remoteMeta = driveHelper.getFileMetadata(driveFileId)
             val currentCloudHash = remoteMeta.md5Checksum ?: ""
 
-            // 3. Get CURRENT LOCAL HASH
+            val localContentList = todoRepo.loadTodos(localUri)
+            val localContent = localContentList.joinToString("\n") { TodoParser.toLine(it) }
             val currentLocalHash = todoRepo.getLocalHash(localUri)
 
-            // 4. DETECT CHANGES
-            val localChanged = currentLocalHash != anchorLocalHash
-            val cloudChanged = currentCloudHash != anchorCloudHash
+            val action = determineSyncAction(
+                localHasContent = localContent.isNotBlank(),
+                remoteHasContent = remoteContent.isNotBlank(),
+                currentLocalHash = currentLocalHash,
+                currentCloudHash = currentCloudHash,
+                anchorLocalHash = anchorLocalHash,
+                anchorCloudHash = anchorCloudHash,
+                forceMode = forceMode
+            )
 
-            Log.d("SyncWorker", "Sync - Cloud Hash Pair: $anchorCloudHash")
-            Log.d("SyncWorker", "Sync - Local Hash Pair: $anchorLocalHash")
-            Log.d("SyncWorker", "Sync - Current Cloud Hash: $currentCloudHash")
-            Log.d("SyncWorker", "Sync - Current Local Hash: $currentLocalHash")
-            Log.d("SyncWorker", "Syncing $fileName: localChanged=$localChanged, cloudChanged=$cloudChanged")
+            Log.d("SyncWorker", "Drive Sync Action for $fileName: $action (forceMode=$forceMode)")
 
-            // EARLY EXIT: If hashes are identical, just update anchors and finish
-            if (currentLocalHash == currentCloudHash && currentLocalHash.isNotEmpty()) {
-                if (isArchive) settingsRepo.setArchiveAnchors(currentLocalHash, currentCloudHash)
-                else settingsRepo.setTodoAnchors(currentLocalHash, currentCloudHash)
-                return false
-            }
-
-            if (forceMode == "REMOTE_WINS" || (cloudChanged && !localChanged)) {
-                // Cloud wins: Download
-                val remoteContent = driveHelper.readFile(driveFileId)
-                if (remoteContent.isNotBlank()) {
-                    val todos = remoteContent.split("\n").filter { it.isNotBlank() }.map { TodoParser.parse(it) }
-                    todoRepo.saveTodos(todos, localUri, ChangeOrigin.REMOTE)
-                    
-                    // After downloading, calculate the new local hash and update anchors
-                    val newLocalHash = todoRepo.getLocalHash(localUri)
-                    if (isArchive) {
-                        settingsRepo.setArchiveAnchors(newLocalHash, currentCloudHash)
-                    } else {
-                        settingsRepo.setTodoAnchors(newLocalHash, currentCloudHash)
-                    }
-                    return true
+            return when (action) {
+                SyncAction.NO_OP -> {
+                    if (isArchive) settingsRepo.setArchiveAnchors(currentLocalHash, currentCloudHash)
+                    else settingsRepo.setTodoAnchors(currentLocalHash, currentCloudHash)
+                    false
                 }
-            } else if (!cloudChanged) {
-                // Local wins: Upload
-                return uploadLocalFile(localUri, driveFileId, isArchive, todoRepo, settingsRepo, driveHelper, currentCloudHash)
-            } else {
-                // CONFLICT!
-                Log.w("SyncWorker", "CONFLICT in $fileName. Creating local backup.")
-                
-                // Load LOCAL version for backup as requested
-                val todos = todoRepo.loadTodos(localUri)
-                
-                val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val displayTimestamp = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm:ss", Locale.getDefault()).format(Date())
-
-                // 1. Mark conflict in settings for UI to show dialog
-                settingsRepo.setSyncConflict(fileName, displayTimestamp)
-
-                val conflictFolder = settingsRepo.conflictFolderUri.value
-                if (conflictFolder != null) {
-                    val baseName = fileName.substringBeforeLast('.')
-                    val extension = fileName.substringAfterLast('.', "txt")
-                    val conflictName = "${baseName}_$timestamp.$extension"
-                    todoRepo.saveConflict(todos, conflictFolder, conflictName)
-                } else {
-                    // Fallback to internal storage if no folder selected
-                    todoRepo.saveTodos(todos, "${localUri ?: (applicationContext.filesDir.absolutePath + "/" + fileName)}.conflict", ChangeOrigin.USER)
+                SyncAction.UPLOAD -> {
+                    uploadLocalFile(localUri, driveFileId, isArchive, todoRepo, settingsRepo, driveHelper, currentCloudHash)
+                }
+                SyncAction.DOWNLOAD -> {
+                    if (remoteContent.isNotBlank()) {
+                        val todos = remoteContent.split("\n").filter { it.isNotBlank() }.map { TodoParser.parse(it) }
+                        todoRepo.saveTodos(todos, localUri, ChangeOrigin.REMOTE)
+                        val newLocalHash = todoRepo.getLocalHash(localUri)
+                        if (isArchive) settingsRepo.setArchiveAnchors(newLocalHash, currentCloudHash)
+                        else settingsRepo.setTodoAnchors(newLocalHash, currentCloudHash)
+                        true
+                    } else false
+                }
+                SyncAction.CONFLICT -> {
+                    handleConflict(fileName, localUri, todoRepo, settingsRepo)
+                    false
                 }
             }
         }
@@ -229,5 +316,91 @@ class SyncWorker(
             settingsRepo.setTodoAnchors(newLocalHash, newCloudHash)
         }
         return true
+    }
+
+    private suspend fun syncWebDavFile(
+        fileName: String,
+        localUri: String?,
+        todoRepo: TodoRepository,
+        settingsRepo: SettingsRepository,
+        webDav: WebDavHelper,
+        forceMode: String?,
+        isArchive: Boolean
+    ): Boolean {
+        val anchorLocalHash = if (isArchive) settingsRepo.anchorArchiveLocalHash else settingsRepo.anchorTodoLocalHash
+        val anchorCloudHash = if (isArchive) settingsRepo.anchorArchiveCloudHash else settingsRepo.anchorTodoCloudHash
+
+        val remoteContent = webDav.readFile(fileName)
+        val currentCloudHash = webDav.getFileETag(fileName)
+
+        val localContentList = todoRepo.loadTodos(localUri)
+        val localContent = localContentList.joinToString("\n") { TodoParser.toLine(it) }
+        val currentLocalHash = todoRepo.getLocalHash(localUri)
+
+        val action = determineSyncAction(
+            localHasContent = localContent.isNotBlank(),
+            remoteHasContent = remoteContent.isNotBlank(),
+            currentLocalHash = currentLocalHash,
+            currentCloudHash = currentCloudHash,
+            anchorLocalHash = anchorLocalHash,
+            anchorCloudHash = anchorCloudHash,
+            forceMode = forceMode
+        )
+
+        Log.d("SyncWorker", "Nextcloud Sync Action for $fileName: $action (forceMode=$forceMode)")
+
+        return when (action) {
+            SyncAction.NO_OP -> {
+                if (isArchive) settingsRepo.setArchiveAnchors(currentLocalHash, currentCloudHash)
+                else settingsRepo.setTodoAnchors(currentLocalHash, currentCloudHash)
+                false
+            }
+            SyncAction.UPLOAD -> {
+                uploadWebDavFile(localUri, fileName, isArchive, todoRepo, settingsRepo, webDav, currentCloudHash)
+            }
+            SyncAction.DOWNLOAD -> {
+                if (remoteContent.isNotBlank()) {
+                    val todos = remoteContent.split("\n").filter { it.isNotBlank() }.map { TodoParser.parse(it) }
+                    todoRepo.saveTodos(todos, localUri, ChangeOrigin.REMOTE)
+                    val newLocalHash = todoRepo.getLocalHash(localUri)
+                    if (isArchive) settingsRepo.setArchiveAnchors(newLocalHash, currentCloudHash)
+                    else settingsRepo.setTodoAnchors(newLocalHash, currentCloudHash)
+                    true
+                } else false
+            }
+            SyncAction.CONFLICT -> {
+                handleConflict(fileName, localUri, todoRepo, settingsRepo)
+                false
+            }
+        }
+    }
+
+    private suspend fun uploadWebDavFile(
+        localUri: String?,
+        fileName: String,
+        isArchive: Boolean,
+        todoRepo: TodoRepository,
+        settingsRepo: SettingsRepository,
+        webDav: WebDavHelper,
+        fallbackCloudHash: String = ""
+    ): Boolean {
+        val localContentList = todoRepo.loadTodos(localUri)
+        val localContent = localContentList.joinToString("\n") { TodoParser.toLine(it) }
+        val saveCode = webDav.saveFile(fileName, localContent)
+
+        if (saveCode in 200..299) {
+            val newLocalHash = todoRepo.getLocalHash(localUri)
+            val newCloudHash = webDav.getFileETag(fileName).ifBlank { fallbackCloudHash }
+
+            if (isArchive) {
+                settingsRepo.setArchiveAnchors(newLocalHash, newCloudHash)
+            } else {
+                settingsRepo.setTodoAnchors(newLocalHash, newCloudHash)
+            }
+            return true
+        } else {
+            Log.e("SyncWorker", "Failed to upload $fileName to Nextcloud, response code: $saveCode")
+            return false
+        }
     }
 }

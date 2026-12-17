@@ -805,6 +805,7 @@ fun TodoScreen(
             initialFilter = currentFilter,
             allProjects = allProjects,
             allContexts = allContexts,
+            activePriorities = activePriorities,
             onDismiss = { showFilterDialog = false },
             onApply = { filter ->
                 viewModel.setActiveFilter(filter)
@@ -1366,6 +1367,7 @@ fun CreateFilterDialog(
     initialFilter: TodoFilter,
     allProjects: List<String>,
     allContexts: List<String>,
+    activePriorities: List<Char>,
     onDismiss: () -> Unit,
     onApply: (TodoFilter) -> Unit,
     onSave: (TodoFilter) -> Unit
@@ -1515,18 +1517,15 @@ fun CreateFilterDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Priorities", style = MaterialTheme.typography.labelLarge)
+                val prioritiesToShow = if (activePriorities.isEmpty()) listOf('A', 'B', 'C', 'D') else activePriorities
                 Row(
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.fillMaxWidth()
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
-                    listOf('A', 'B', 'C', 'D').forEach { p ->
-                        val color = when (p) {
-                            'A' -> Color(0xFFF44336)
-                            'B' -> Color(0xFFFBC02D)
-                            'C' -> Color(0xFF4CAF50)
-                            'D' -> Color(0xFF9C27B0)
-                            else -> Color.Gray
-                        }
+                    prioritiesToShow.forEach { p ->
+                        val color = getPriorityColor(p, activePriorities)
                         val isSelected = selectedPriorities.contains(p)
                         
                         Column(

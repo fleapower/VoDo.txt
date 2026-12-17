@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.vodotxt.data.AppTheme
 import com.vodotxt.data.SwipeAction
+import com.vodotxt.data.CloudSyncProvider
 import com.vodotxt.data.FilterRepository
 import com.vodotxt.data.SettingsRepository
 import com.vodotxt.data.TodoRepository
+import com.vodotxt.data.WebDavHelper
+import kotlinx.coroutines.withContext
 import com.vodotxt.domain.DateFilterType
 import com.vodotxt.domain.TodoFilter
 import com.vodotxt.domain.TodoItem
@@ -16,6 +19,7 @@ import com.vodotxt.domain.SortMode
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -27,6 +31,12 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.BackoffPolicy
+import androidx.work.WorkRequest
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.vodotxt.data.SyncWorker
 import com.vodotxt.data.TodoParser
 import com.vodotxt.data.RecurrenceCalculator
@@ -45,6 +55,7 @@ class TodoListViewModel(
     private val filterRepository: FilterRepository,
     private val settingsRepository: SettingsRepository,
     private val workManager: WorkManager,
+    private val applicationContext: Context,
 ) : ViewModel() {
     private val _todos = MutableStateFlow<List<TodoItem>>(emptyList())
     val allTodos: StateFlow<List<TodoItem>> = _todos.asStateFlow()
@@ -190,6 +201,54 @@ class TodoListViewModel(
                 _isSyncing.value = isActivelySyncing
             }
         }
+
+        setupNetworkMonitoring()
+    }
+
+    private var lastNetworkSyncTime = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun setupNetworkMonitoring() {
+        try {
+            val connectivityManager = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val now = System.currentTimeMillis()
+                    val provider = settingsRepository.cloudSyncProvider.value
+                    val isEnabled = settingsRepository.driveSyncEnabled.value || provider != CloudSyncProvider.NONE
+
+                    // Precautions against infinite loops and excessive syncing:
+                    // 1. Must have sync enabled
+                    // 2. Must not be currently syncing
+                    // 3. Enforce a 5-second cooldown between network-triggered syncs
+                    if (isEnabled && !_isSyncing.value && (now - lastNetworkSyncTime > 5000)) {
+                        lastNetworkSyncTime = now
+                        viewModelScope.launch {
+                            delay(500) // Brief delay to let socket/DNS stabilize after reconnecting
+                            triggerSync(delaySeconds = 0)
+                        }
+                    }
+                }
+            }
+            networkCallback = callback
+            connectivityManager.registerNetworkCallback(request, callback)
+        } catch (e: Exception) {
+            android.util.Log.e("TodoListViewModel", "Failed to register network callback", e)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        networkCallback?.let { callback ->
+            try {
+                val connectivityManager = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {}
+        }
     }
 
     private var syncJob: Job? = null
@@ -203,7 +262,8 @@ class TodoListViewModel(
     }
 
     private fun triggerSync(mode: String? = null, delaySeconds: Long = 0) {
-        if (!driveSyncEnabled.value) return
+        val provider = cloudSyncProvider.value
+        if (!driveSyncEnabled.value && provider == CloudSyncProvider.NONE) return
 
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -216,12 +276,17 @@ class TodoListViewModel(
             .setConstraints(constraints)
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setInputData(inputData.build())
+            .setBackoffCriteria(
+                BackoffPolicy.LINEAR,
+                WorkRequest.MIN_BACKOFF_MILLIS,
+                TimeUnit.MILLISECONDS
+            )
             .build()
             
         // Use APPEND policy to ensure every sync finishes without cancellation
         workManager.enqueueUniqueWork(
             "drive_sync",
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.REPLACE,
             syncRequest,
         )
     }
@@ -694,6 +759,35 @@ class TodoListViewModel(
         settingsRepository.setAddCreationDate(enabled)
     }
 
+    val cloudSyncProvider = settingsRepository.cloudSyncProvider
+    val googleAccountEmail = settingsRepository.googleAccountEmail
+    val nextcloudServerUrl = settingsRepository.nextcloudServerUrl
+    val nextcloudUsername = settingsRepository.nextcloudUsername
+    val nextcloudAppPassword = settingsRepository.nextcloudAppPassword
+
+    fun setCloudSyncProvider(provider: CloudSyncProvider) {
+        settingsRepository.setCloudSyncProvider(provider)
+        if (provider != CloudSyncProvider.NONE) triggerSync(delaySeconds = 0)
+    }
+
+    fun setNextcloudSettings(url: String?, user: String?, pass: String?) {
+        settingsRepository.setNextcloudSettings(url, user, pass)
+        if (settingsRepository.cloudSyncProvider.value == CloudSyncProvider.NEXTCLOUD) {
+            triggerSync(delaySeconds = 0)
+        }
+    }
+
+    suspend fun testNextcloudConnection(url: String, user: String, pass: String): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val helper = WebDavHelper(url, user, pass)
+                helper.testConnection()
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
     fun setDriveSyncEnabled(enabled: Boolean) {
         settingsRepository.setDriveSyncEnabled(enabled)
         if (enabled) triggerSync(delaySeconds = 0)
@@ -802,12 +896,13 @@ class TodoListViewModel(
         private val repository: TodoRepository,
         private val filterRepository: FilterRepository,
         private val settingsRepository: SettingsRepository,
-        private val workManager: WorkManager
+        private val workManager: WorkManager,
+        private val context: Context,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(TodoListViewModel::class.java)) {
                 @Suppress("UNCHECKED_CAST")
-                return TodoListViewModel(repository, filterRepository, settingsRepository, workManager) as T
+                return TodoListViewModel(repository, filterRepository, settingsRepository, workManager, context.applicationContext) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class")
         }

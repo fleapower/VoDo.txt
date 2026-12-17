@@ -35,7 +35,13 @@ class MainActivity : ComponentActivity() {
     private val filterRepository by lazy { FilterRepository(applicationContext) }
     private val settingsRepository by lazy { SettingsRepository.getInstance(applicationContext) }
     private val viewModel: TodoListViewModel by viewModels {
-        TodoListViewModel.Factory(repository, filterRepository, settingsRepository, androidx.work.WorkManager.getInstance(applicationContext))
+        TodoListViewModel.Factory(
+            repository,
+            filterRepository,
+            settingsRepository,
+            androidx.work.WorkManager.getInstance(applicationContext),
+            applicationContext
+        )
     }
 
     private val todoFilePickerLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
