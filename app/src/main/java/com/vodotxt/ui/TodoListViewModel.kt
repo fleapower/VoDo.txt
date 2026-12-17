@@ -228,7 +228,7 @@ class TodoListViewModel(
                     if (isEnabled && !_isSyncing.value && (now - lastNetworkSyncTime > 5000)) {
                         lastNetworkSyncTime = now
                         viewModelScope.launch {
-                            delay(500) // Brief delay to let socket/DNS stabilize after reconnecting
+                            delay(500.milliseconds) // Brief delay to let socket/DNS stabilize after reconnecting
                             triggerSync(delaySeconds = 0)
                         }
                     }
@@ -318,9 +318,7 @@ class TodoListViewModel(
         }
     }
 
-    fun requestSync() {
-        scheduleSync()
-    }
+
 
     private fun loadFilters() {
         viewModelScope.launch {
@@ -807,15 +805,7 @@ class TodoListViewModel(
         return DebugLogger.getAppLogs()
     }
 
-    fun performInitialSync(useRemote: Boolean, folderId: String, folderName: String) {
-        viewModelScope.launch {
-            // 1. Set the folder first
-            settingsRepository.setDriveFolder(folderId, folderName)
 
-            // 2. Trigger the SyncWorker with the specific choice
-            triggerSync(if (useRemote) "REMOTE_WINS" else "LOCAL_WINS", delaySeconds = 0)
-        }
-    }
 
     fun exportConfigJson(): String {
         val config = AppConfig(

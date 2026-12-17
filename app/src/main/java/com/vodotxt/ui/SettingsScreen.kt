@@ -50,7 +50,6 @@ fun SettingsScreen(
     val addCreationDate by viewModel.addCreationDate.collectAsState()
     val todoFileUri by viewModel.todoFileUri.collectAsState()
     val archiveFileUri by viewModel.archiveFileUri.collectAsState()
-    val driveSyncEnabled by viewModel.driveSyncEnabled.collectAsState()
     val swipeRightAction by viewModel.swipeRightAction.collectAsState()
 
     val context = LocalContext.current
@@ -165,7 +164,7 @@ fun SettingsScreen(
                         readOnly = true,
                         label = { Text("Sync Provider") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor()
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
                     )
                     ExposedDropdownMenu(
                         expanded = providerExpanded,
