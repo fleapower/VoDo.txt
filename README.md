@@ -2,7 +2,6 @@
 
 VoDo.txt is a todo.txt based to do list. I initially hoped to update _Simpletask_, but it proved daunting. With the exception of [recurrence](https://github.com/fleapower/vodotxt?tab=readme-ov-file#the-vodo-extensions-recurrence--last), VoDo.txt uses the standard [todo.txt](https://github.com/todotxt/todo.txt/blob/master/README.md#todotxt-format-rules) format with a focus on speed.
 
-<kbd><img src="screenshots/VoDo_animated.gif" alt="Selection Menu Legend" width="300"></kdb>
 ---
 
 ## Quick Start: Initial Setup
@@ -10,12 +9,26 @@ When you first launch VoDo.txt, you'll be given a **Welcome Setup** screen. Clic
 
 ---
 
-## Google Drive Sync
-- **Enable Sync**: In **Settings**, toggle "Enable Google Drive Sync."
-- **Vodo.txt folder**: A "vodo.txt" folder will be created in the root of your Google Drive. You can always move this folder to a new location.
-- **Conflict Resolution**: If a task is changed on your phone and Drive simultaneously, VoDo.txt will warn you and create a backup in your **Conflicts Folder**.
-- **Manual Sync**: You can force a sync by swiping down.
-> **Note**: If you have a pre-existing todo.txt file, you can either put it on your Android and select it as the todo.txt file, or you can directly edit the text file on Google Drive using a Workspace text editor and paste your file into its contents.
+## Cloud Sync (Nextcloud & Google Drive)
+
+Select your preferred cloud service in **Settings** under the **Sync Provider** dropdown (**None**, **Nextcloud (WebDAV)**, or **Google Drive**).
+
+### Nextcloud (WebDAV) Sync
+- **Setup**: Select **Nextcloud (WebDAV)**, then enter your Server URL (e.g. `https://your-nextcloud.com`), Username, and App Password.
+- **Security**: For maximum security, use a dedicated App Password generated under *Nextcloud Settings -> Security -> Devices & sessions*. VoDo.txt automatically enforces HTTPS for all WebDAV traffic and encrypts credentials on your device using Android Keystore encryption (`EncryptedSharedPreferences`).
+- **Automatic Directory Creation**: VoDo.txt automatically creates a `VoDotxt` directory on your Nextcloud server and syncs your `todo.txt` and `done.txt` files.
+
+### Google Drive Sync
+- **Setup**: Select **Google Drive** as your Sync Provider and choose your Google account.
+- **Folder Location**: A `vodo.txt` folder is created in the root of your Google Drive (or you can specify a custom folder).
+- **Restricted Access**: Uses Google's restricted `DRIVE_FILE` scope—VoDo.txt can only access files and folders created or opened by the app itself.
+
+### Sync Features & Conflict Resolution
+- **Instant Reconnect Sync**: The moment internet connectivity is restored (e.g., turning off Airplane Mode or reconnecting to Wi-Fi/Cellular), VoDo.txt automatically detects the network and syncs immediately.
+- **Conflict Resolution & Safety Backups**: When setting up a sync service, switching providers, or if a task is edited on your phone and cloud simultaneously, VoDo.txt prompts you to select **Use Cloud Version** or **Use Local Version**. A timestamped backup copy (e.g. `todo_20261217_120000.txt`) is automatically saved in your **Conflicts Folder** so no data is ever lost.
+- **Manual Refresh**: Swipe down on the task list at any time to force an instant sync.
+
+> **Note**: If you have a pre-existing `todo.txt` file, you can copy it to your Android device, upload it to your cloud folder, or let VoDo.txt prompt you to choose which version to keep upon initial sync.
 
 ---
 
@@ -41,10 +54,12 @@ Simply tap any task in the list to open the Details dialog. You can edit the raw
 
 ### Toggling Task Completion
 There are four ways to toggle task completion:
-- **Doubletap**: This is configurable in Settings.
-- **Checkbox**: This can be hidden in Settings.
-- **Swipe Right**: This is configurable in Settings. You can choose to postpone by one day, complete, or do nothing with a right swipe.
+- **Doubletap**: Configurable in Settings.
+- **Checkbox**: Can be hidden in Settings.
+- **Swipe Right**: Configurable in Settings. You can choose to postpone by one day, complete, or do nothing with a right swipe.
 - **Select**: Long press and then tap the checkmark in the bottom menu.
+
+> **Note**: Completed tasks remain in your `todo.txt` list until you tap **Archive Completed Tasks** in **Settings**, which safely moves them into your `done.txt` archive file.
 
 ### Quick Add Shortcut
 Long-press the **VoDo.txt app icon** on your home screen. You can launch a minimalist "Quick Add" popup or place the shortcut directly onto your home screen for one-tap entry.
@@ -60,20 +75,20 @@ Automatically provides shortcuts for **Links**, **Emails**, and **Phone Numbers*
 ## Interaction & Gestures
 
 <!-- ![Main Menu Legend](VoDotxt_main_legend.jpg) -->
-<img src="screenshots/VoDotxt_main_legend.jpg" alt="Selection Menu Legend" width="500">
+<img src="docs/vodotxt/VoDotxt_main_legend.jpg" alt="Selection Menu Legend" style="max-width: 500px; width: 100%;">
 
 ### Main Menu Button Legend (Left to Right)
 1. **Settings**: Configure app behavior, themes, and file locations.
 2. **Status Filter**: Cycle through showing All tasks, Incomplete only, or Completed only.
 3. **Date Filter**: Cycle through All tasks, Today's tasks, or Tomorrow's tasks.
-4. **Priority Filter**: Cycle through filtering by specific priorities (A, B, C, D) or clear the filter.
+4. **Priority Filter**: Cycle through filtering by specific priorities or clear the filter.
 5. **Sort**: Cycle the list order between File Order, Due Date, or Priority.
 6. **Add Task**: Add task in Task Details dialog.
 
 ---
 
 <!--![Selection Menu Legend](VoDtxt_select_legend.jpg)-->
-<img src="screenshots/VoDtxt_select_legend.jpg" alt="Selection Menu Legend" width="500">
+<img src="docs/vodotxt/VoDtxt_select_legend.jpg" alt="Selection Menu Legend" style="max-width: 500px; width: 100%;">
 
 ### Selection Mode Button Legend (Left to Right)
 *Selection mode is entered by long-pressing a task.*
@@ -99,8 +114,9 @@ The **Filter Drawer** (swipe left).
 - **Ad-hoc Filtering**: Tap any Context (@) or Project (+) to instantly filter your list.
 - **Inversion**: Tap the "Invert" checkbox to see everything *except* the selected tags (e.g., "Show me everything that isn't @work").
 - **Saving Filters**: Create filter combinations and save them with a name.
+- **Priority List**: Displays your active priorities with horizontal scrolling support.
 - **Draft Logic**: When you click "Create New Filter," the dialog is prepopulated with whatever filters you currently have active.
-- **Closing**: Tap the "All Tasks" header or the "x" button next to the filter name while in task list view to clear any filters.
+- **Instant Clearing**: Tap the active filter title bar at the top of the main screen or select **All Tasks** in the Filter Drawer to instantly clear all active filters.
 - **Reordering**: Use the handles to reorder saved filters.
 - **Deleting**: Long-press a filter name to delete it.
 
@@ -130,10 +146,12 @@ Whenever a recurring task is completed, VoDo.txt automatically adds a `last:YYYY
 
 ## Settings Reference
 - **Appearance**: Customize font size, themes (Light/Dark/System), and toggle checkboxes.
+- **Sync Options**: Choose your Cloud Sync Provider (**None**, **Nextcloud (WebDAV)**, or **Google Drive**).
 - **Gestures**: Choose if a right-swipe completes or postpones a task.
 - **Protocol Options**: Toggle "Auto-Creation Date" or choose to "Maintain Last Tag."
 - **Archiving**: One-tap to move all completed tasks into your `done.txt` file.
-- **Backup/Restore**: Export your entire app configuration (including all saved filters) to a JSON file.
+- **Debugging & Security**: Toggle "Enable Debug Logging" to view real-time sync diagnostics (`View Logs`). All credentials and tokens are encrypted at rest using Android Keystore encryption (`EncryptedSharedPreferences`).
+- **Backup/Restore**: Export your entire app configuration (including all saved filters and gesture settings) to a JSON file.
 
 ---
 

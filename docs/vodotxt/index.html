@@ -158,15 +158,28 @@
     <h2>Quick Start: Initial Setup</h2>
     <p>When you first launch VoDo.txt, you'll be given a <strong>Welcome Setup</strong> screen. Click the button to choose a location on your device. VoDo.txt will automatically create a <code>vodo.txt</code> subfolder and initialize your <code>todo.txt</code> and <code>done.txt</code> (archive) files. If you do not want to use these files, you can specifically select which files you would like to use in the "Files" section of settings.</p>
     <hr />
-    <h2>Google Drive Sync</h2>
+    <h2>Cloud Sync (Nextcloud &amp; Google Drive)</h2>
+    <p>Select your preferred cloud service in <strong>Settings</strong> under the <strong>Sync Provider</strong> dropdown (<strong>None</strong>, <strong>Nextcloud (WebDAV)</strong>, or <strong>Google Drive</strong>).</p>
+    <h3>Nextcloud (WebDAV) Sync</h3>
     <ul>
-      <li><strong>Enable Sync</strong>: In <strong>Settings</strong>, toggle "Enable Google Drive Sync."</li>
-      <li><strong>Vodo.txt folder</strong>: A "vodo.txt" folder will be created in the root of your Google Drive. You can always move this folder to a new location.</li>
-      <li><strong>Conflict Resolution</strong>: If a task is changed on your phone and Drive simultaneously, VoDo.txt will warn you and create a backup in your <strong>Conflicts Folder</strong>.</li>
-      <li><strong>Manual Sync</strong>: You can force a sync by swiping down.</li>
+      <li><strong>Setup</strong>: Select <strong>Nextcloud (WebDAV)</strong>, then enter your Server URL (e.g. <code>https://your-nextcloud.com</code>), Username, and App Password.</li>
+      <li><strong>Security</strong>: For maximum security, use a dedicated App Password generated under <em>Nextcloud Settings -&gt; Security -&gt; Devices &amp; sessions</em>. VoDo.txt automatically enforces HTTPS for all WebDAV traffic and encrypts credentials on your device using Android Keystore encryption (<code>EncryptedSharedPreferences</code>).</li>
+      <li><strong>Automatic Directory Creation</strong>: VoDo.txt automatically creates a <code>VoDotxt</code> directory on your Nextcloud server and syncs your <code>todo.txt</code> and <code>done.txt</code> files.</li>
+    </ul>
+    <h3>Google Drive Sync</h3>
+    <ul>
+      <li><strong>Setup</strong>: Select <strong>Google Drive</strong> as your Sync Provider and choose your Google account.</li>
+      <li><strong>Folder Location</strong>: A <code>vodo.txt</code> folder is created in the root of your Google Drive (or you can specify a custom folder).</li>
+      <li><strong>Restricted Access</strong>: Uses Google's restricted <code>DRIVE_FILE</code> scope—VoDo.txt can only access files and folders created or opened by the app itself.</li>
+    </ul>
+    <h3>Sync Features &amp; Conflict Resolution</h3>
+    <ul>
+      <li><strong>Instant Reconnect Sync</strong>: The moment internet connectivity is restored (e.g., turning off Airplane Mode or reconnecting to Wi-Fi/Cellular), VoDo.txt automatically detects the network and syncs immediately.</li>
+      <li><strong>Conflict Resolution &amp; Safety Backups</strong>: When setting up a sync service, switching providers, or if a task is edited on your phone and cloud simultaneously, VoDo.txt prompts you to select <strong>Use Cloud Version</strong> or <strong>Use Local Version</strong>. A timestamped backup copy (e.g. <code>todo_20261217_120000.txt</code>) is automatically saved in your <strong>Conflicts Folder</strong> so no data is ever lost.</li>
+      <li><strong>Manual Refresh</strong>: Swipe down on the task list at any time to force an instant sync.</li>
     </ul>
     <blockquote>
-      <p><strong>Note</strong>: If you have a pre-existing todo.txt file, you can either put it on your Android and select it as the todo.txt file, or you can directly edit the text file on Google Drive using a Workspace text editor and paste your file into its contents.</p>
+      <p><strong>Note</strong>: If you have a pre-existing <code>todo.txt</code> file, you can copy it to your Android device, upload it to your cloud folder, or let VoDo.txt prompt you to choose which version to keep upon initial sync.</p>
     </blockquote>
     <hr />
     <h2>Managing Tasks</h2>
@@ -198,6 +211,9 @@
       <li><strong>Swipe Right</strong>: This is configurable in Settings. You can choose to postpone by one day, complete, or do nothing with a right swipe.</li>
       <li><strong>Select</strong>: Long press and then tap the checkmark in the bottom menu.</li>
     </ul>
+    <blockquote>
+      <p><strong>Note</strong>: Completed tasks remain in your <code>todo.txt</code> list until you tap <strong>Archive Completed Tasks</strong> in <strong>Settings</strong>, which safely moves them into your <code>done.txt</code> archive file.</p>
+    </blockquote>
     <h3>Quick Add Shortcut</h3>
     <p>Long-press the <strong>VoDo.txt app icon</strong> on your home screen. You can launch a minimalist "Quick Add" popup or place the shortcut directly onto your home screen for one-tap entry.</p>
     <h3>Searching</h3>
@@ -207,7 +223,7 @@
     <hr />
     <h2>Interaction &amp; Gestures</h2>
     <!-- ![Main Menu Legend](VoDotxt_main_legend.jpg) -->
-    <p><img src="screenshots/VoDotxt_main_legend.jpg" alt="Selection Menu Legend" width="500"></p>
+    <p><img src="VoDotxt_main_legend.jpg" alt="Selection Menu Legend" style="max-width: 500px; width: 100%;"></p>
     <h3>Main Menu Button Legend (Left to Right)</h3>
     <ol>
       <li><strong>Settings</strong>: Configure app behavior, themes, and file locations.</li>
@@ -219,7 +235,7 @@
     </ol>
     <hr />
     <!--![Selection Menu Legend](VoDtxt_select_legend.jpg)-->
-    <p><img src="screenshots/VoDtxt_select_legend.jpg" alt="Selection Menu Legend" width="500"></p>
+    <p><img src="VoDtxt_select_legend.jpg" alt="Selection Menu Legend" style="max-width: 500px; width: 100%;"></p>
     <h3>Selection Mode Button Legend (Left to Right)</h3>
     <p><em>Selection mode is entered by long-pressing a task.</em></p>
     <ol>
@@ -245,6 +261,7 @@
       <li><strong>Inversion</strong>: Tap the "Invert" checkbox to see everything <em>except</em> the selected tags (e.g., "Show me everything that isn't @work").</li>
       <li><strong>Saving Filters</strong>: Create filter combinations and save them with a name.</li>
       <li><strong>Draft Logic</strong>: When you click "Create New Filter," the dialog is prepopulated with whatever filters you currently have active.</li>
+      <li><strong>Instant Clearing</strong>: Tap the active filter title bar at the top of the main screen or select <strong>All Tasks</strong> in the Filter Drawer to instantly clear all active filters.</li>
       <li><strong>Closing</strong>: Tap the "All Tasks" header or the "x" button next to the filter name while in task list view to clear any filters.</li>
       <li><strong>Reordering</strong>: Use the handles to reorder saved filters.</li>
       <li><strong>Deleting</strong>: Long-press a filter name to delete it.</li>
@@ -301,10 +318,12 @@
     <h2>Settings Reference</h2>
     <ul>
       <li><strong>Appearance</strong>: Customize font size, themes (Light/Dark/System), and toggle checkboxes.</li>
+      <li><strong>Sync Options</strong>: Choose your Cloud Sync Provider (<strong>None</strong>, <strong>Nextcloud (WebDAV)</strong>, or <strong>Google Drive</strong>).</li>
       <li><strong>Gestures</strong>: Choose if a right-swipe completes or postpones a task.</li>
       <li><strong>Protocol Options</strong>: Toggle "Auto-Creation Date" or choose to "Maintain Last Tag."</li>
       <li><strong>Archiving</strong>: One-tap to move all completed tasks into your <code>done.txt</code> file.</li>
-      <li><strong>Backup/Restore</strong>: Export your entire app configuration (including all saved filters) to a JSON file.</li>
+      <li><strong>Debugging &amp; Security</strong>: Toggle "Enable Debug Logging" to view real-time sync diagnostics (<code>View Logs</code>). All credentials and tokens are encrypted at rest using Android Keystore encryption (<code>EncryptedSharedPreferences</code>).</li>
+      <li><strong>Backup/Restore</strong>: Export your entire app configuration (including all saved filters and gesture settings) to a JSON file.</li>
     </ul>
     <hr />
     <p><a href="https://github.com/fleapower/vodotxt">GitHub Repository</a></p>
