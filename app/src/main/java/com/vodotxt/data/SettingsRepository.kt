@@ -16,13 +16,32 @@ class SettingsRepository private constructor(context: Context) {
         val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        val encryptedPrefs = EncryptedSharedPreferences.create(
             context,
             "settings_encrypted",
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
+        // Automatically migrate any existing unencrypted settings from v3.x ("settings")
+        val oldPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (oldPrefs.all.isNotEmpty()) {
+            encryptedPrefs.edit {
+                for ((key, value) in oldPrefs.all) {
+                    if (!encryptedPrefs.contains(key)) {
+                        when (value) {
+                            is String -> putString(key, value)
+                            is Int -> putInt(key, value)
+                            is Boolean -> putBoolean(key, value)
+                            is Float -> putFloat(key, value)
+                            is Long -> putLong(key, value)
+                            is Set<*> -> @Suppress("UNCHECKED_CAST") putStringSet(key, value as Set<String>)
+                        }
+                    }
+                }
+            }
+        }
+        encryptedPrefs
     } catch (_: Exception) {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     }
