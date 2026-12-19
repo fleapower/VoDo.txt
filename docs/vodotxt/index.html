@@ -82,6 +82,20 @@
       font-size: 85%;
       padding: 0.2em 0.4em;
     }
+    .docs kbd {
+      background-color: #fafbfc;
+      border: 1px solid #d1d5da;
+      border-bottom-color: #c6cbd1;
+      border-radius: 3px;
+      box-shadow: inset 0 -1px 0 #c6cbd1;
+      color: #444d56;
+      display: inline-block;
+      font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 85%;
+      line-height: 10px;
+      padding: 3px 5px;
+      vertical-align: middle;
+    }
     .docs blockquote {
       border-left: 0.25em solid #dfe2e5;
       color: #6a737d;
@@ -139,7 +153,7 @@
 
   <main class="docs">
     <h1>VoDo.txt (ˈvü-ˌdü ˈdät ˈtekst)</h1>
-    <p>VoDo.txt was born from the end of development of <em>SimpleTask</em> and dissatisfaction with the current alternatives. With the exception of <a href="#recurrence-last">recurrence</a>, VoDo.txt uses the standard <a href="https://github.com/todotxt/todo.txt/blob/master/README.md#todotxt-format-rules">todo.txt</a> format with a focus on speed.</p>
+    <p>VoDo.txt is a todo.txt based to do list. I initially hoped to update <em>Simpletask</em>, but it proved daunting. With the exception of <a href="https://github.com/fleapower/vodotxt?tab=readme-ov-file#the-vodo-extensions-recurrence--last">recurrence</a>, VoDo.txt uses the standard <a href="https://github.com/todotxt/todo.txt/blob/master/README.md#todotxt-format-rules">todo.txt</a> format with a focus on speed.</p>
     <hr />
     <h2>Quick Start: Initial Setup</h2>
     <p>When you first launch VoDo.txt, you'll be given a <strong>Welcome Setup</strong> screen. Click the button to choose a location on your device. VoDo.txt will automatically create a <code>vodo.txt</code> subfolder and initialize your <code>todo.txt</code> and <code>done.txt</code> (archive) files. If you do not want to use these files, you can specifically select which files you would like to use in the "Files" section of settings.</p>
@@ -193,7 +207,7 @@
     <hr />
     <h2>Interaction &amp; Gestures</h2>
     <!-- ![Main Menu Legend](VoDotxt_main_legend.jpg) -->
-    <p><img src="VoDotxt_main_legend.jpg" alt="Selection Menu Legend" width="500"></p>
+    <p><img src="screenshots/VoDotxt_main_legend.jpg" alt="Selection Menu Legend" width="500"></p>
     <h3>Main Menu Button Legend (Left to Right)</h3>
     <ol>
       <li><strong>Settings</strong>: Configure app behavior, themes, and file locations.</li>
@@ -205,7 +219,7 @@
     </ol>
     <hr />
     <!--![Selection Menu Legend](VoDtxt_select_legend.jpg)-->
-    <p><img src="VoDtxt_select_legend.jpg" alt="Selection Menu Legend" width="500"></p>
+    <p><img src="screenshots/VoDtxt_select_legend.jpg" alt="Selection Menu Legend" width="500"></p>
     <h3>Selection Mode Button Legend (Left to Right)</h3>
     <p><em>Selection mode is entered by long-pressing a task.</em></p>
     <ol>
@@ -293,6 +307,7 @@
       <li><strong>Backup/Restore</strong>: Export your entire app configuration (including all saved filters) to a JSON file.</li>
     </ul>
     <hr />
+    <p><a href="https://github.com/fleapower/vodotxt">GitHub Repository</a></p>
   </main>
 
   <footer>
