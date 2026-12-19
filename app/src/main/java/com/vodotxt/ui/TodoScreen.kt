@@ -246,50 +246,53 @@ fun TodoScreen(
 
     // Reorder/Swap logic
     var lastSwapTime by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(draggedItemId.value, lastPointerY, lazyListState.firstVisibleItemIndex, lazyListState.firstVisibleItemScrollOffset, todos) {
+    LaunchedEffect(draggedItemId.value, lastPointerY, todos) {
         val id = draggedItemId.value ?: return@LaunchedEffect
         val rawPointerY = lastPointerY ?: return@LaunchedEffect
         if (sortMode != SortMode.FILE) return@LaunchedEffect
-        
-        // Prevent rapid-fire swaps (feedback loop)
-        val currentTime = System.currentTimeMillis()
-        if (currentTime - lastSwapTime < 25) return@LaunchedEffect
-        
-        val columnHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
-        val pointerY = rawPointerY.coerceIn(0f, columnHeight)
-        
-        val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
-        val currentIndex = todos.indexOfFirst { it.id == id }
-        if (currentIndex == -1) return@LaunchedEffect
-        
-        val targetItem = visibleItems.firstOrNull { item ->
-            // Header spacer is at index 0, tasks start at index 1
-            val taskIndex = item.index - 1
-            if (taskIndex < 0 || taskIndex >= todos.size) return@firstOrNull false
-            if (item.key == id) return@firstOrNull false
 
-            val itemCenter = item.offset + item.size / 2f
-            if (currentIndex < taskIndex) {
-                pointerY > itemCenter
-            } else {
-                pointerY < itemCenter
-            }
-        }
+        snapshotFlow { Pair(lazyListState.firstVisibleItemIndex, lazyListState.firstVisibleItemScrollOffset) }
+            .collect {
+                // Prevent rapid-fire swaps (feedback loop)
+                val currentTime = System.currentTimeMillis()
+                if (currentTime - lastSwapTime < 25) return@collect
 
-        if (targetItem != null) {
-            val targetTaskIndex = targetItem.index - 1
-            val nextIndex = if (targetTaskIndex > currentIndex) currentIndex + 1 else currentIndex - 1
-            if (nextIndex in todos.indices) {
-                val nextItemKey = todos[nextIndex].id
-                lastSwapTime = currentTime
-                // Hold the viewport still instead of following the moved item's key
-                lazyListState.requestScrollToItem(
-                    lazyListState.firstVisibleItemIndex,
-                    lazyListState.firstVisibleItemScrollOffset
-                )
-                viewModel.moveTodo(id, nextItemKey)
+                val columnHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
+                val pointerY = rawPointerY.coerceIn(0f, columnHeight)
+
+                val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+                val currentIndex = todos.indexOfFirst { it.id == id }
+                if (currentIndex == -1) return@collect
+
+                val targetItem = visibleItems.firstOrNull { item ->
+                    // Header spacer is at index 0, tasks start at index 1
+                    val taskIndex = item.index - 1
+                    if (taskIndex < 0 || taskIndex >= todos.size) return@firstOrNull false
+                    if (item.key == id) return@firstOrNull false
+
+                    val itemCenter = item.offset + item.size / 2f
+                    if (currentIndex < taskIndex) {
+                        pointerY > itemCenter
+                    } else {
+                        pointerY < itemCenter
+                    }
+                }
+
+                if (targetItem != null) {
+                    val targetTaskIndex = targetItem.index - 1
+                    val nextIndex = if (targetTaskIndex > currentIndex) currentIndex + 1 else currentIndex - 1
+                    if (nextIndex in todos.indices) {
+                        val nextItemKey = todos[nextIndex].id
+                        lastSwapTime = currentTime
+                        // Hold the viewport still instead of following the moved item's key
+                        lazyListState.requestScrollToItem(
+                            lazyListState.firstVisibleItemIndex,
+                            lazyListState.firstVisibleItemScrollOffset
+                        )
+                        viewModel.moveTodo(id, nextItemKey)
+                    }
+                }
             }
-        }
     }
 
     // Calculate current translation based on absolute pointer position (only in FILE sort mode)
@@ -642,7 +645,7 @@ fun TodoScreen(
                                                 scaleY = if (isDragging) 1.05f else 1f
                                                 alpha = if (isDragging) 0.9f else 1f
                                             }
-                                            .pointerInput(todo.id, isDragging, selectionMode, doubleTapToCompleteSetting, swipeActionSetting) {
+                                            .pointerInput(todo, isDragging, selectionMode, doubleTapToCompleteSetting, swipeActionSetting) {
                                                 if (isDragging) return@pointerInput
                                                 awaitPointerEventScope {
                                                     while (true) {
