@@ -164,7 +164,7 @@
     <ul>
       <li><strong>Setup</strong>: Select <strong>Nextcloud (WebDAV)</strong>, then enter your Server URL (e.g. <code>https://your-nextcloud.com</code>), Username, and App Password.</li>
       <li><strong>Security</strong>: For maximum security, use a dedicated App Password generated under <em>Nextcloud Settings -&gt; Security -&gt; Devices &amp; sessions</em>. VoDo.txt automatically enforces HTTPS for all WebDAV traffic and encrypts credentials on your device using Android Keystore encryption (<code>EncryptedSharedPreferences</code>).</li>
-      <li><strong>Automatic Directory Creation</strong>: VoDo.txt automatically creates a <code>VoDotxt</code> directory on your Nextcloud server and syncs your <code>todo.txt</code> and <code>done.txt</code> files.</li>
+      <li><strong>Directory Setup</strong>: Create a directory (such as <code>VoDotxt</code>) on your Nextcloud server first, then include that folder in your Server URL (e.g. <code>https://your-nextcloud.com/remote.php/dav/files/username/VoDotxt/</code>). VoDo.txt will sync your <code>todo.txt</code> and <code>done.txt</code> files inside that directory.</li>
     </ul>
     <h3>Google Drive Sync</h3>
     <ul>
